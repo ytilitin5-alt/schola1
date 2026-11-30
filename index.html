@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
+<meta name="theme-color" content="#0f172a">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Расписание 7В</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230f172a'/%3E%3Ctext x='50' y='68' font-family='Arial' font-size='44' font-weight='bold' text-anchor='middle' fill='%234ade80'%3E7В%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#090e17; 
+    --card:rgba(30, 41, 59, 0.6);
+    --card-border:rgba(255, 255, 255, 0.06);
+    --green:#4ade80; --green-d:#22c55e;
+    --blue:#38bdf8; --blue-d:#0ea5e9;
+    --yellow:#facc15; 
+    --text:#f8fafc; --muted:#94a3b8;
+    --blur:12px;
+    --radius:20px;
+    --ease:cubic-bezier(.22,.61,.36,1);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; height:100%;}
+  body{
+    background-color:var(--bg);
+    background-image: 
+      radial-gradient(circle at 15% 0%, rgba(74, 222, 128, 0.12) 0%, transparent 40%),
+      radial-gradient(circle at 85% 100%, rgba(56, 189, 248, 0.12) 0%, transparent 40%);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    min-height:100dvh;
+    -webkit-font-smoothing:antialiased;
+    overscroll-behavior-y:contain;
+    transition: background-image 0.8s ease;
+  }
+  body.is-break {
+    background-image: 
+      radial-gradient(circle at 15% 0%, rgba(56, 189, 248, 0.15) 0%, transparent 40%),
+      radial-gradient(circle at 85% 100%, rgba(74, 222, 128, 0.1) 0%, transparent 40%);
+  }
+  body.is-idle {
+    background-image: 
+      radial-gradient(circle at 15% 0%, rgba(148, 163, 184, 0.08) 0%, transparent 40%),
+      radial-gradient(circle at 85% 100%, rgba(56, 189, 248, 0.08) 0%, transparent 40%);
+  }
+
+  button{font:inherit;}
+  :focus-visible{outline:none; box-shadow:0 0 0 3px rgba(74,222,128,.5);}
+
+  .app{
+    max-width:440px; margin:0 auto;
+    padding:calc(16px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+    display:flex; flex-direction:column; gap:16px;
+  }
+
+  /* Топбар */
+  .topbar{display:flex; align-items:center; justify-content:space-between; gap:10px;}
+  .day-title{font-size:16px; color:var(--text); font-weight:800; letter-spacing:.3px;}
+  .badge{
+    background:rgba(255, 255, 255, 0.05); color:var(--text);
+    border:1px solid var(--card-border);
+    padding:6px 12px; border-radius:999px; font-size:11px; font-weight:800; white-space:nowrap;
+    text-transform:uppercase; letter-spacing:.5px;
+  }
+
+  /* Часы */
+  .clock-block{text-align:center; margin-top:4px;}
+  .clock{
+    font-size:56px; font-weight:900; line-height:1;
+    letter-spacing:-2px; font-variant-numeric:tabular-nums;
+    background: linear-gradient(180deg, #fff 0%, #94a3b8 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 4px 12px rgba(0,0,0,0.3));
+  }
+  .clock .sec{font-size:.4em; color:var(--muted); font-weight:800; margin-left:4px; letter-spacing:0;}
+  .clock-sub{color:var(--muted); font-size:12px; margin-top:4px; font-weight:600;}
+
+  /* Статус */
+  .status{
+    text-align:center; font-weight:800; font-size:15px; letter-spacing:.2px;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    padding:8px 16px; border-radius:999px;
+    background:rgba(255,255,255,0.02); border:1px solid var(--card-border);
+    width:fit-content; margin:0 auto; transition:all .3s var(--ease);
+  }
+  .status .pulse{
+    width:8px; height:8px; border-radius:50%; background:currentColor;
+    box-shadow:0 0 12px currentColor; animation:pulse 2s infinite;
+  }
+  @keyframes pulse{
+    0%{opacity:1; transform:scale(1);}
+    50%{opacity:.4; transform:scale(0.8);}
+    100%{opacity:1; transform:scale(1);}
+  }
+  .status.lesson{color:var(--green); border-color:rgba(74,222,128,.3); background:rgba(74,222,128,.08);}
+  .status.break{color:var(--blue); border-color:rgba(56,189,248,.3); background:rgba(56,189,248,.08);}
+  .status.idle{color:var(--muted);}
+  .status.weekend{color:var(--yellow); border-color:rgba(250,204,21,.3);}
+
+  /* Hero Card */
+  .hero{
+    background:var(--card);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+    border:1px solid var(--card-border);
+    border-radius:var(--radius);
+    padding:24px 20px; 
+    box-shadow:0 16px 40px -10px rgba(0,0,0,0.5);
+    display:flex; flex-direction:column; align-items:center;
+  }
+  
+  .subject{
+    font-size:22px; font-weight:800; text-align:center; line-height:1.3;
+    min-height:32px; word-break:break-word; margin-bottom:16px;
+  }
+  .subject .num{color:var(--green); margin-right:4px;}
+  .subject.break .num{color:var(--blue);}
+
+  /* Таймер */
+  .timer-display{
+    display:flex; align-items:center; justify-content:center; gap:12px;
+    margin-bottom:16px;
+  }
+  .time-block {
+    display:flex; flex-direction:column; align-items:center;
+    background:rgba(0,0,0,0.3); border-radius:16px; padding:10px 20px;
+    border:1px solid rgba(255,255,255,0.03);
+  }
+  .time-val {
+    font-size:36px; font-weight:900; line-height:1; color:var(--yellow);
+    font-variant-numeric:tabular-nums; text-shadow:0 0 20px rgba(250,204,21,0.25);
+  }
+  .time-label {
+    font-size:10px; font-weight:800; color:var(--muted); text-transform:uppercase; margin-top:6px; letter-spacing:1px;
+  }
+  .time-sep { font-size:28px; font-weight:800; color:var(--muted); margin-top:-16px; }
+  .timer-display.idle .time-val { color:var(--text); text-shadow:none; }
+
+  .range{color:var(--muted); font-size:13px; margin-bottom:20px; font-variant-numeric:tabular-nums; font-weight:600;}
+  
+  .bar{
+    width:100%; height:8px; background:rgba(0,0,0,0.5); border-radius:999px; overflow:hidden; 
+  }
+  .bar-fill{
+    height:100%; width:0%; border-radius:999px;
+    transition:width 1s linear, background-color .3s var(--ease);
+  }
+  .bar-fill.lesson{background:linear-gradient(90deg,var(--green-d),var(--green)); box-shadow:0 0 12px rgba(74,222,128,0.4);}
+  .bar-fill.break{background:linear-gradient(90deg,var(--blue-d),var(--blue)); box-shadow:0 0 12px rgba(56,189,248,0.4);}
+  .bar-fill.none{background:#334155;}
+
+  .next{
+    margin-top:16px; text-align:center; color:var(--muted); font-size:13px; line-height:1.5;
+    background:rgba(255,255,255,0.02); padding:10px 14px; border-radius:12px; width:100%;
+    border:1px solid rgba(255,255,255,0.03);
+  }
+  .next b{color:var(--text);}
+  .next .pill{
+    display:inline-block; padding:2px 8px; border-radius:6px;
+    background:rgba(250,204,21,.15); color:var(--yellow); font-weight:800; font-size:11px;
+    margin-left:6px;
+  }
+
+  /* Кнопки */
+  .btn{
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    width:100%; padding:14px; border-radius:16px;
+    font-size:14px; font-weight:800; cursor:pointer; border:1px solid var(--card-border);
+    background:rgba(255,255,255,0.02); color:var(--text); 
+    transition:transform .1s var(--ease), background .2s, border-color .2s;
+  }
+  .btn:active{transform:scale(.97);}
+  .btn.primary{border-color:rgba(74,222,128,.4); background:rgba(74,222,128,.1); color:var(--green);}
+  .btn.info{border-color:rgba(56,189,248,.4); background:rgba(56,189,248,.1); color:var(--blue);}
+  .btn.off{color:var(--muted);}
+  .hint{text-align:center; color:var(--muted); font-size:11px; margin-top:-6px;}
+
+  .row2{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+
+  /* Вкладки */
+  .tabs{display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none;}
+  .tabs::-webkit-scrollbar{display:none;}
+  .tab{
+    flex:1; text-align:center; padding:12px 0; border-radius:14px;
+    background:rgba(255,255,255,0.03); border:1px solid var(--card-border); color:var(--muted);
+    font-weight:800; font-size:14px; cursor:pointer; user-select:none;
+    transition:all .2s var(--ease); position:relative;
+  }
+  .tab.active{
+    background:rgba(74,222,128,.15); border-color:rgba(74,222,128,.5); color:var(--green);
+    box-shadow:0 4px 12px rgba(74,222,128,0.1);
+  }
+  .tab .dot{display:inline-block; width:4px; height:4px; border-radius:50%; background:var(--yellow); margin-left:4px; vertical-align:middle;}
+  .tab.has-now::after{
+    content:""; position:absolute; top:8px; right:10px; width:6px; height:6px; border-radius:50%;
+    background:var(--green); box-shadow:0 0 8px var(--green); animation:pulse 2s infinite;
+  }
+
+  /* Список */
+  .list{display:flex; flex-direction:column; gap:10px; min-height:200px;}
+  .item{
+    display:flex; gap:14px; align-items:center;
+    background:var(--card); border:1px solid var(--card-border); border-radius:16px; padding:14px 16px;
+    transition:all .3s var(--ease);
+  }
+  .item .n{
+    width:32px; height:32px; border-radius:10px; display:flex; align-items:center; justify-content:center;
+    font-size:14px; font-weight:900; background:rgba(0,0,0,0.3); color:var(--muted); border:1px solid var(--card-border);
+    flex-shrink:0;
+  }
+  .item .body{flex:1; min-width:0;}
+  .item .name{font-size:15px; font-weight:700; line-height:1.3; word-break:break-word; color:var(--text);}
+  .item .time{font-size:12px; color:var(--muted); margin-top:4px; font-variant-numeric:tabular-nums; font-weight:600;}
+  
+  .item.now{
+    border-color:rgba(74,222,128,.5);
+    background:linear-gradient(90deg, rgba(74,222,128,.08), var(--card) 50%);
+    box-shadow:0 4px 16px -4px rgba(74,222,128,0.15);
+    transform:scale(1.01);
+  }
+  .item.now .n{background:var(--green); color:#090e17; border-color:transparent;}
+  .item.now .time{color:var(--green);}
+  .item.zero .n{color:var(--yellow);}
+  .item.past{opacity:.4; filter:grayscale(0.5);}
+  
+  .empty{text-align:center; color:var(--muted); font-size:14px; padding:32px 10px; background:var(--card); border-radius:16px; border:1px dashed var(--card-border);}
+
+  /* Модалка / Тосты */
+  .toast-wrap{position:fixed; left:0; right:0; bottom:calc(24px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; z-index:50;}
+  .toast{
+    pointer-events:auto; background:rgba(30,41,59,0.95); color:var(--text); border:1px solid var(--card-border);
+    padding:12px 18px; border-radius:16px; font-size:13px; font-weight:700;
+    box-shadow:0 10px 30px rgba(0,0,0,0.5); backdrop-filter:blur(10px);
+    display:flex; align-items:center; gap:12px;
+    opacity:0; transform:translateY(20px); transition:all .3s var(--ease);
+  }
+  .toast.show{opacity:1; transform:translateY(0);}
+  .toast .btn-mini{padding:8px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer; border:none; background:var(--green); color:#090e17;}
+
+  .modal-backdrop{position:fixed; inset:0; background:rgba(0,0,0,0.7); backdrop-filter:blur(4px); display:none; align-items:flex-end; justify-content:center; z-index:40;}
+  .modal-backdrop.show{display:flex;}
+  .modal{
+    width:100%; max-width:440px; background:#0f172a; border:1px solid var(--card-border);
+    border-radius:24px 24px 0 0; padding:24px 20px calc(24px + env(safe-area-inset-bottom));
+    box-shadow:0 -10px 40px rgba(0,0,0,0.6); animation:slideup .3s var(--ease) forwards;
+    max-height:80dvh; overflow:auto;
+  }
+  @keyframes slideup{from{transform:translateY(100%);} to{transform:translateY(0);}}
+
+  @media (prefers-reduced-motion: reduce){ *{animation-duration:.001ms !important; transition-duration:.001ms !important;} }
+</style>
+</head>
+<body>
+<main class="app" role="main">
+
+  <header class="topbar">
+    <div class="day-title" id="dayTitle">—</div>
+    <div class="badge">I смена • 7 «В»</div>
+  </header>
+
+  <section class="clock-block">
+    <div class="clock" id="clock">--:--<span class="sec">:--</span></div>
+    <div class="clock-sub" id="tzLabel">МСК+3 (UTC+6)</div>
+  </section>
+
+  <div class="status idle" id="status">Загрузка…</div>
+
+  <section class="hero">
+    <div class="subject" id="subject">—</div>
+    
+    <div class="timer-display" id="timerDisplay">
+      <div class="time-block">
+        <div class="time-val" id="tMin">--</div>
+        <div class="time-label">мин</div>
+      </div>
+      <div class="time-sep">:</div>
+      <div class="time-block">
+        <div class="time-val" id="tSec">--</div>
+        <div class="time-label">сек</div>
+      </div>
+    </div>
+
+    <div class="range" id="range"></div>
+    <div class="bar"><div class="bar-fill lesson" id="barFill"></div></div>
+    <div class="next" id="next"></div>
+  </section>
+
+  <button class="btn off" id="notifyBtn" type="button">🔔 Включить уведомления о звонках</button>
+  <div class="hint" id="notifyHint">Уведомления приходят в шторку при начале урока</div>
+
+  <div class="row2">
+    <button class="btn info" id="installBtn" type="button" hidden>📲 Установить</button>
+    <button class="btn" id="soundBtn" type="button" aria-pressed="false">🔊 Звук: выкл</button>
+  </div>
+
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="list" id="list" role="list"></div>
+
+</main>
+
+<div class="toast-wrap" id="toastWrap" aria-live="assertive"></div>
+
+<div class="modal-backdrop" id="modalBackdrop" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" id="modal">
+    <button class="btn close" id="modalClose" type="button" style="width:auto; padding:10px 14px; margin-bottom:16px; border-radius:12px;">Закрыть</button>
+    <h3 id="modalTitle" style="margin-top:0;">Расписание звонков</h3>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  const LOCAL_OFFSET_HOURS = 6;
+  const DAYS_FULL = ["Воскресенье","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
+  const SHORT = {1:"Пн",2:"Вт",3:"Ср",4:"Чт",5:"Пт"};
+  const t = (h,m) => h*60 + m;
+
+  const BELLS_MON_THU = [
+    {n:0, s:t(8,0),  e:t(8,25)}, {n:1, s:t(8,30), e:t(9,10)}, {n:2, s:t(9,20), e:t(10,0)},
+    {n:3, s:t(10,15),e:t(10,55)}, {n:4, s:t(11,5), e:t(11,45)}, {n:5, s:t(11,50),e:t(12,30)},
+    {n:6, s:t(12,35),e:t(13,15)}, {n:7, s:t(13,20),e:t(14,0)}
+  ];
+
+  const BELLS_TUE_WED_FRI = [
+    {n:1, s:t(8,0),  e:t(8,40)}, {n:2, s:t(8,50), e:t(9,30)}, {n:3, s:t(9,50), e:t(10,30)},
+    {n:4, s:t(10,40),e:t(11,20)}, {n:5, s:t(11,30),e:t(12,10)}, {n:6, s:t(12,15),e:t(12,55)},
+    {n:7, s:t(13,0), e:t(13,40)}, {n:8, s:t(13,45),e:t(14,25)}
+  ];
+
+  const LESSONS = {
+    1: {0:"Разговор о важном",1:"История",2:"Русский язык",3:"Труд (технология)",4:"Английский язык",5:"Алгебра",6:"Литература"},
+    2: {1:"География",2:"Английский язык",3:"Физика (б.) / Биология (б.)",4:"История",5:"Геометрия",6:"Биология (п.) / Физика (п.)",7:"Уч. курс «Введение в химию» / Физика (п.)"},
+    3: {1:"Литература",2:"Русский язык",3:"Алгебра",4:"Геометрия",5:"ИЗО",6:"Биология (п.) / Физика (п.)",7:"Внеуроч. Экология / «Олимпиадная математика»"},
+    4: {0:"«Россия — мои горизонты»",1:"Физика (б.) / Биология (б.)",2:"Физическая культура",3:"Английский язык",4:"Русский язык",5:"Труд (технология)",6:"Русский язык",7:"История"},
+    5: {1:"Вероятность и статистика",2:"Музыка",3:"Информатика",4:"Физическая культура",5:"География",6:"Алгебра (классный час)"}
+  };
+
+  const bellsFor = (d) => (d === 1 || d === 4) ? BELLS_MON_THU : (d >= 2 && d <= 5) ? BELLS_TUE_WED_FRI : [];
+
+  const pad2 = (n) => (n<10 ? "0":"") + n;
+  function nowShifted(){
+    const d = new Date();
+    return new Date(d.getTime() + (LOCAL_OFFSET_HOURS*3600 + d.getTimezoneOffset()*60) * 1000);
+  }
+  const dowShifted = (s) => { const w = s.getUTCDay(); return w === 0 ? 7 : w; };
+  const minsShifted = (s) => s.getUTCHours()*60 + s.getUTCMinutes();
+  const secsShifted = (s) => s.getUTCSeconds();
+
+  const store = {
+    get(k, def){ try{ const v = localStorage.getItem("s7v:"+k); return v==null?def:JSON.parse(v);}catch(_){return def;} },
+    set(k, v){ try{ localStorage.setItem("s7v:"+k, JSON.stringify(v)); }catch(_){} }
+  };
+  let lastEventKey = store.get("lastEventKey", "");
+  let soundOn = store.get("soundOn", false);
+  let vibrateOn = store.get("vibrateOn", true);
+
+  let audioCtx = null;
+  function initAudio(){
+    if (audioCtx) return;
+    try{ const C = window.AudioContext || window.webkitAudioContext; if (C) audioCtx = new C(); }catch(_){}
+  }
+  function playChime(kind){
+    if (!soundOn) return;
+    initAudio();
+    if (!audioCtx) return;
+    try{
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const t0 = audioCtx.currentTime + 0.02;
+      const notes = kind === "break"
+        ? [{f:659.25,s:0.00,d:0.14},{f:880.00,s:0.16,d:0.18}]
+        : [{f:880.00,s:0.00,d:0.12},{f:1174.66,s:0.14,d:0.20}];
+      for (const n of notes){
+        const osc = audioCtx.createOscillator(); const g = audioCtx.createGain();
+        osc.type = "sine"; osc.frequency.setValueAtTime(n.f, t0+n.s);
+        g.gain.setValueAtTime(0.0001, t0+n.s); g.gain.exponentialRampToValueAtTime(0.28, t0+n.s+0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0+n.s+n.d);
+        osc.connect(g).connect(audioCtx.destination); osc.start(t0+n.s); osc.stop(t0+n.s+n.d+0.03);
+      }
+    }catch(_){}
+  }
+  function buzz(){ if (vibrateOn && navigator.vibrate) { try{ navigator.vibrate([140,70,140]); }catch(_){} } }
+
+  function notify(title, body, tag){
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    try{
+      const opts = { body, tag: tag || "schedule-7v", renotify: true };
+      const icon = document.querySelector('link[rel=icon]'); if (icon && icon.href) opts.icon = icon.href;
+      new Notification(title, opts);
+    }catch(_){}
+  }
+
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    clock:$("clock"), dayTitle:$("dayTitle"), tzLabel:$("tzLabel"),
+    status:$("status"), subject:$("subject"), range:$("range"),
+    barFill:$("barFill"), next:$("next"),
+    timerDisplay:$("timerDisplay"), tMin:$("tMin"), tSec:$("tSec"),
+    notifyBtn:$("notifyBtn"), notifyHint:$("notifyHint"),
+    installBtn:$("installBtn"), soundBtn:$("soundBtn"),
+    tabs:$("tabs"), list:$("list"), toastWrap:$("toastWrap"),
+    modalBackdrop:$("modalBackdrop"), modal:$("modal"), modalTitle:$("modalTitle"), modalBody:$("modalBody"), modalClose:$("modalClose")
+  };
+
+  function toast(msg, opts){
+    opts = opts || {}; const wrap = document.createElement("div"); wrap.className = "toast";
+    const span = document.createElement("span"); span.textContent = msg; wrap.appendChild(span);
+    if (opts.actionLabel && typeof opts.onAction === "function"){
+      const btn = document.createElement("button"); btn.className = "btn-mini"; btn.type = "button"; btn.textContent = opts.actionLabel;
+      btn.addEventListener("click", () => { try{opts.onAction();}catch(_){} dismiss(); }); wrap.appendChild(btn);
+    }
+    el.toastWrap.appendChild(wrap); requestAnimationFrame(() => wrap.classList.add("show"));
+    let timer = setTimeout(dismiss, opts.duration || 4000);
+    function dismiss(){ clearTimeout(timer); wrap.classList.remove("show"); setTimeout(() => wrap.remove(), 300); }
+  }
+
+  function computePhase(now){
+    const dn = dowShifted(now), mins = minsShifted(now), secs = secsShifted(now);
+    if (dn === 6 || dn === 7) return { kind:"weekend", dayNum:dn, nowMins:mins, bells:[], lessons:{}, cur:null, next:null, progress:0, remain:0 };
+
+    const bells = bellsFor(dn), lessons = LESSONS[dn] || {};
+    let cur = null;
+    for (const b of bells) { if (mins >= b.s && mins < b.e){ cur = { type:"lesson", b }; break; } }
+    if (!cur) { for (let i=0;i<bells.length-1;i++){ if (mins >= bells[i].e && mins < bells[i+1].s){ cur = { type:"break", from:bells[i], to:bells[i+1] }; break; } } }
+
+    let next = null;
+    if (cur && cur.type === "lesson"){
+      const idx = bells.findIndex(b => b.n === cur.b.n); next = bells.at(idx+1) || null;
+    } else if (cur && cur.type === "break"){ next = cur.to; } 
+    else { for (const b of bells){ if (b.s > mins){ next = b; break; } } }
+
+    let progress=0, remain=0;
+    if (cur){
+      const rs = cur.type === "lesson" ? cur.b.s : cur.from.e;
+      const re = cur.type === "lesson" ? cur.b.e : cur.to.s;
+      const total = (re - rs) * 60;
+      const elapsed = (mins - rs) * 60 + secs;
+      progress = total > 0 ? Math.min(100, Math.max(0, elapsed/total*100)) : 0;
+      remain = Math.max(0, total - elapsed);
+    }
+    return { kind:"school", dayNum:dn, nowMins:mins, bells, lessons, cur, next, progress, remain };
+  }
+
+  const fmtHM = (m) => pad2(Math.floor(m/60)) + ":" + pad2(m%60);
+
+  function renderMain(now){
+    const st = computePhase(now);
+
+    el.clock.innerHTML = pad2(now.getUTCHours()) + ":" + pad2(now.getUTCMinutes()) + '<span class="sec">:' + pad2(now.getUTCSeconds()) + "</span>";
+    el.dayTitle.textContent = DAYS_FULL[dowShifted(now) % 7];
+
+    document.body.classList.remove("is-break", "is-idle");
+    el.subject.classList.remove("break");
+    el.barFill.classList.remove("lesson", "break", "none");
+    el.status.classList.remove("lesson", "break", "idle", "weekend");
+
+    if (st.kind === "weekend"){
+      document.body.classList.add("is-idle");
+      el.status.className = "status weekend"; el.status.textContent = "Выходной";
+      el.subject.textContent = "Сегодня уроков нет";
+      el.timerDisplay.style.display = "none"; el.range.textContent = "";
+      el.barFill.className = "bar-fill none"; el.barFill.style.width = "0%";
+      el.next.innerHTML = "Отдыхаем! 🎉";
+      return;
+    }
+
+    el.timerDisplay.style.display = "flex";
+    el.timerDisplay.classList.remove("idle");
+
+    const { lessons, bells, cur, next } = st;
+
+    if (cur && cur.type === "lesson"){
+      const b = cur.b, name = lessons[b.n] || ("Урок " + b.n);
+      el.status.className = "status lesson";
+      el.status.innerHTML = `<span class="pulse"></span>Идёт ${b.n}-й урок (${fmtHM(b.s)}–${fmtHM(b.e)})`;
+      el.subject.innerHTML = `<span class="num">${b.n}.</span> ${name}`;
+      el.range.textContent = `${fmtHM(b.s)} – ${fmtHM(b.e)}`;
+      el.barFill.className = "bar-fill lesson"; el.barFill.style.width = st.progress.toFixed(2) + "%";
+      el.tMin.textContent = pad2(Math.floor(st.remain/60)); el.tSec.textContent = pad2(Math.floor(st.remain%60));
+      el.next.innerHTML = next ? `Далее: <b>${lessons[next.n] || ("Урок "+next.n)}</b> в ${fmtHM(next.s)} <span class="pill">через ${Math.max(0, Math.ceil((next.s - (st.nowMins + now.getUTCSeconds()/60))))} мин</span>` : `Последний урок`;
+
+      const key = `L|${st.dayNum}|${b.n}`;
+      if (lastEventKey !== key){ lastEventKey = key; store.set("lastEventKey", key); notify(`🔔 Начался ${b.n}-й урок`, name, "lesson-"+key); buzz(); playChime("lesson"); }
+    } 
+    else if (cur && cur.type === "break"){
+      const from = cur.from, to = cur.to, dur = to.s - from.e;
+      document.body.classList.add("is-break");
+      el.status.className = "status break";
+      el.status.innerHTML = `<span class="pulse"></span>Перемена (${dur} мин)`;
+      el.subject.classList.add("break"); el.subject.textContent = "Перемена";
+      el.range.textContent = `${fmtHM(from.e)} – ${fmtHM(to.s)}`;
+      el.barFill.className = "bar-fill break"; el.barFill.style.width = st.progress.toFixed(2) + "%";
+      el.tMin.textContent = pad2(Math.floor(st.remain/60)); el.tSec.textContent = pad2(Math.floor(st.remain%60));
+      el.next.innerHTML = `Далее: <b>${lessons[to.n] || ("Урок "+to.n)}</b> в ${fmtHM(to.s)}`;
+
+      const key = `B|${st.dayNum}|${from.n}|${to.n}`;
+      if (lastEventKey !== key){ lastEventKey = key; store.set("lastEventKey", key); notify("🔔 Перемена", `Отдых ${dur} мин.`, "break-"+key); buzz(); playChime("break"); }
+    } 
+    else {
+      const first = bells.at(0), last = bells.at(-1);
+      if (first && st.nowMins < first.s){
+        document.body.classList.add("is-idle");
+        el.timerDisplay.classList.add("idle");
+        el.status.className = "status idle"; el.status.textContent = "Уроки ещё не начались";
+        el.subject.textContent = "Скоро начнётся";
+        el.range.textContent = ""; el.barFill.className = "bar-fill lesson"; el.barFill.style.width = "0%";
+        const totalSec = (first.s - st.nowMins)*60 - now.getUTCSeconds();
+        el.tMin.textContent = pad2(Math.floor(Math.max(0,totalSec)/60)); el.tSec.textContent = pad2(Math.floor(Math.max(0,totalSec)%60));
+        el.next.innerHTML = `Первый урок: <b>${lessons[first.n] || ("Урок "+first.n)}</b> в ${fmtHM(first.s)}`;
+        lastEventKey = ""; store.set("lastEventKey","");
+      } else if (last && st.nowMins >= last.e){
+        document.body.classList.add("is-idle");
+        el.status.className = "status idle"; el.status.textContent = "Уроки закончились";
+        el.subject.textContent = "Хорошего вечера!";
+        el.range.textContent = ""; el.barFill.className = "bar-fill none"; el.barFill.style.width = "0%";
+        el.timerDisplay.style.display = "none"; el.next.textContent = "Завтра новый день";
+        lastEventKey = ""; store.set("lastEventKey","");
+      }
+    }
+  }
+
+  let selectedTab = null;
+  function currentDay(){ const d = dowShifted(nowShifted()); return (d>=1 && d<=5) ? d : null; }
+
+  function buildTabs(){
+    el.tabs.innerHTML = ""; const today = currentDay(); const st = computePhase(nowShifted()); const hasNowDay = st.cur ? st.dayNum : null;
+    for (const d of [1,2,3,4,5]){
+      const tab = document.createElement("button"); tab.type = "button";
+      tab.className = "tab" + (d === selectedTab ? " active" : "") + (d === hasNowDay ? " has-now" : "");
+      tab.innerHTML = SHORT[d] + (d === today ? '<span class="dot"></span>' : "");
+      tab.addEventListener("click", () => { selectedTab = d; buildTabs(); renderList(true); });
+      let pressTimer = null;
+      tab.addEventListener("pointerdown", () => { pressTimer = setTimeout(showBellsModal, 550); });
+      ["pointerup","pointercancel","pointerleave"].forEach(ev => tab.addEventListener(ev, () => clearTimeout(pressTimer)));
+      el.tabs.appendChild(tab);
+    }
+  }
+
+  // ИСПРАВЛЕНО: список больше не пересоздается каждую секунду
+  let lastRenderedDay = null;
+  function renderList(force = false){
+    const d = selectedTab || currentDay() || 1;
+    const lessons = LESSONS[d] || {}, bells = bellsFor(d);
+    
+    // Создаем DOM только если сменился день или форсировано
+    if (!force && lastRenderedDay === d && el.list.children.length > 0) {
+      updateActiveListState(d); return;
+    }
+    lastRenderedDay = d;
+
+    el.list.innerHTML = "";
+    if (!bells.length) return (el.list.innerHTML = '<div class="empty">🏖️ Нет уроков</div>');
+    
+    const sorted = bells.slice().sort((a,b) => a.n - b.n);
+    for (const b of sorted){
+      const name = lessons[b.n]; if (b.n !== 0 && !name) continue;
+      const item = document.createElement("div"); item.className = "item" + (b.n === 0 ? " zero" : "");
+      item.dataset.n = b.n;
+      item.innerHTML = `<div class="n">${b.n}</div><div class="body"><div class="name">${name || "—"}</div><div class="time">${fmtHM(b.s)} – ${fmtHM(b.e)}</div></div>`;
+      el.list.appendChild(item);
+    }
+    updateActiveListState(d);
+  }
+
+  // Обновляет только классы у уже созданных элементов (без мерцания)
+  function updateActiveListState(d){
+    const now = nowShifted(), st = computePhase(now);
+    const items = el.list.querySelectorAll(".item");
+    items.forEach(item => {
+      const n = parseInt(item.dataset.n, 10);
+      const b = bellsFor(d).find(x => x.n === n);
+      if (!b) return;
+      
+      const isNow = st.cur && st.cur.type === "lesson" && st.cur.b.n === n && d === st.dayNum;
+      const isPast = d === st.dayNum && st.nowMins >= b.e;
+      
+      item.classList.toggle("now", isNow);
+      item.classList.toggle("past", isPast && !isNow);
+    });
+  }
+
+  function showBellsModal(){
+    const d = currentDay() || 1, bells = bellsFor(d);
+    el.modalTitle.textContent = "Расписание звонков • " + SHORT[d];
+    el.modalBody.innerHTML = bells.map(b => `<div class="item" style="margin-bottom:8px"><div class="n">${b.n}</div><div class="body"><div class="name">${fmtHM(b.s)} – ${fmtHM(b.e)}</div><div class="time">${b.e-b.s} мин</div></div></div>`).join("");
+    el.modalBackdrop.classList.add("show");
+  }
+  function hideBellsModal(){ el.modalBackdrop.classList.remove("show"); }
+  el.modalBackdrop.addEventListener("click", (e) => { if (e.target === el.modalBackdrop) hideBellsModal(); });
+  el.modalClose.addEventListener("click", hideBellsModal);
+
+  function updateUI(){
+    if (!("Notification" in window)) { el.notifyBtn.className = "btn off"; el.notifyBtn.textContent = "🔕 Уведомления не поддерживаются"; return; }
+    const perm = Notification.permission;
+    if (perm === "granted"){ el.notifyBtn.className = "btn primary"; el.notifyBtn.textContent = "✅ Уведомления включены"; el.notifyHint.textContent = "Звонки приходят в шторку"; }
+    else if (perm === "denied"){ el.notifyBtn.className = "btn off"; el.notifyBtn.textContent = "🔕 Уведомления запрещены"; }
+    else { el.notifyBtn.className = "btn"; el.notifyBtn.textContent = "🔔 Включить уведомления"; }
+    el.soundBtn.textContent = soundOn ? "🔊 Звук: вкл" : "🔇 Звук: выкл";
+    el.soundBtn.className = "btn" + (soundOn ? " primary" : "");
+  }
+
+  el.notifyBtn.addEventListener("click", () => {
+    initAudio();
+    if (Notification.permission === "default"){
+      Notification.requestPermission().then(p => { if (p === "granted"){ soundOn = true; store.set("soundOn", true); playChime("lesson"); toast("Уведомления включены"); } updateUI(); });
+    } else if (Notification.permission === "granted"){
+      soundOn = !soundOn; store.set("soundOn", soundOn); if (soundOn) playChime("lesson"); updateUI();
+    }
+  });
+
+  el.soundBtn.addEventListener("click", () => { soundOn = !soundOn; store.set("soundOn", soundOn); if (soundOn){ initAudio(); playChime("lesson"); } updateUI(); });
+
+  let deferredPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredPrompt = e; el.installBtn.hidden = false; });
+  el.installBtn.addEventListener("click", async () => {
+    if (!deferredPrompt) return; deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; el.installBtn.hidden = true;
+  });
+
+  if ("serviceWorker" in navigator){
+    window.addEventListener("load", async () => {
+      try{
+        const reg = await navigator.serviceWorker.register("./sw.js");
+        reg.addEventListener("updatefound", () => {
+          const nw = reg.installing; if (!nw) return;
+          nw.addEventListener("statechange", () => {
+            if (nw.state === "installed" && navigator.serviceWorker.controller) toast("Доступно обновление", { actionLabel: "Обновить", duration: 12000, onAction: () => nw.postMessage("SKIP_WAITING") });
+          });
+        });
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener("controllerchange", () => { if (refreshing) return; refreshing = true; location.reload(); });
+      }catch(_){}
+    });
+  }
+
+  (function swipe(){
+    let sx=0, sy=0, tracking=false;
+    document.addEventListener("touchstart", (e) => { if (e.touches.length !== 1) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true; }, { passive:true });
+    document.addEventListener("touchend", (e) => {
+      if (!tracking) return; tracking = false;
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
+      const cur = selectedTab || currentDay() || 1; const next = dx < 0 ? Math.min(5, cur+1) : Math.max(1, cur-1);
+      if (next !== cur){ selectedTab = next; buildTabs(); renderList(true); }
+    }, { passive:true });
+  })();
+
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+
+  let lastDay = null;
+  function tick(){
+    const now = nowShifted(); renderMain(now);
+    const dn = dowShifted(now);
+    if (dn >= 1 && dn <= 5 && (selectedTab === null || selectedTab > 5)){ selectedTab = dn; buildTabs(); }
+    if (lastDay !== dn){ lastDay = dn; buildTabs(); renderList(true); }
+    updateActiveListState(selectedTab || currentDay() || 1); // Обновляем только статусы
+  }
+
+  selectedTab = currentDay();
+  buildTabs(); renderList(true); updateUI();
+  tick();
+  setTimeout(() => { tick(); setInterval(tick, 1000); }, 1000 - (Date.now() % 1000));
+})();
+</script>
+</body>
+</html>
