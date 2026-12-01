@@ -413,4 +413,257 @@
     opts = opts || {}; const wrap = document.createElement("div"); wrap.className = "toast";
     const span = document.createElement("span"); span.textContent = msg; wrap.appendChild(span);
     if (opts.actionLabel && typeof opts.onAction === "function"){
-      const btn = document.createElement("button"); btn.className = "btn-mini"; btn.type = "button";
+      const btn = document.createElement("button"); btn.className = "btn-mini"; btn.type = "button"; btn.textContent = opts.actionLabel;
+      btn.addEventListener("click", () => { try{opts.onAction();}catch(_){} dismiss(); }); wrap.appendChild(btn);
+    }
+    el.toastWrap.appendChild(wrap); requestAnimationFrame(() => wrap.classList.add("show"));
+    let timer = setTimeout(dismiss, opts.duration || 4000);
+    function dismiss(){ clearTimeout(timer); wrap.classList.remove("show"); setTimeout(() => wrap.remove(), 300); }
+  }
+
+  function computePhase(now){
+    const dn = dowShifted(now), mins = minsShifted(now), secs = secsShifted(now);
+    if (dn === 6 || dn === 7) return { kind:"weekend", dayNum:dn, nowMins:mins, bells:[], lessons:{}, cur:null, next:null, progress:0, remain:0 };
+
+    const bells = bellsFor(dn), lessons = LESSONS[dn] || {};
+    let cur = null;
+    for (const b of bells) { if (mins >= b.s && mins < b.e){ cur = { type:"lesson", b }; break; } }
+    if (!cur) { for (let i=0;i<bells.length-1;i++){ if (mins >= bells[i].e && mins < bells[i+1].s){ cur = { type:"break", from:bells[i], to:bells[i+1] }; break; } } }
+
+    let next = null;
+    if (cur && cur.type === "lesson"){
+      const idx = bells.findIndex(b => b.n === cur.b.n); next = bells.at(idx+1) || null;
+    } else if (cur && cur.type === "break"){ next = cur.to; } 
+    else { for (const b of bells){ if (b.s > mins){ next = b; break; } } }
+
+    let progress=0, remain=0;
+    if (cur){
+      const rs = cur.type === "lesson" ? cur.b.s : cur.from.e;
+      const re = cur.type === "lesson" ? cur.b.e : cur.to.s;
+      const total = (re - rs) * 60;
+      const elapsed = (mins - rs) * 60 + secs;
+      progress = total > 0 ? Math.min(100, Math.max(0, elapsed/total*100)) : 0;
+      remain = Math.max(0, total - elapsed);
+    }
+    return { kind:"school", dayNum:dn, nowMins:mins, bells, lessons, cur, next, progress, remain };
+  }
+
+  const fmtHM = (m) => pad2(Math.floor(m/60)) + ":" + pad2(m%60);
+
+  function renderMain(now){
+    const st = computePhase(now);
+
+    el.clock.innerHTML = pad2(now.getUTCHours()) + ":" + pad2(now.getUTCMinutes()) + '<span class="sec">:' + pad2(now.getUTCSeconds()) + "</span>";
+    el.dayTitle.textContent = DAYS_FULL[dowShifted(now) % 7];
+
+    document.body.classList.remove("is-break", "is-idle");
+    el.subject.classList.remove("break");
+    el.barFill.classList.remove("lesson", "break", "none");
+    el.status.classList.remove("lesson", "break", "idle", "weekend");
+
+    if (st.kind === "weekend"){
+      document.body.classList.add("is-idle");
+      el.status.className = "status weekend"; el.status.textContent = "Выходной";
+      el.subject.textContent = "Сегодня уроков нет";
+      el.timerDisplay.style.display = "none"; el.range.textContent = "";
+      el.barFill.className = "bar-fill none"; el.barFill.style.width = "0%";
+      el.next.innerHTML = "Отдыхаем! 🎉";
+      return;
+    }
+
+    el.timerDisplay.style.display = "flex";
+    el.timerDisplay.classList.remove("idle");
+
+    const { lessons, bells, cur, next } = st;
+
+    if (cur && cur.type === "lesson"){
+      const b = cur.b, name = lessons[b.n] || ("Урок " + b.n);
+      el.status.className = "status lesson";
+      el.status.innerHTML = `<span class="pulse"></span>Идёт ${b.n}-й урок (${fmtHM(b.s)}–${fmtHM(b.e)})`;
+      el.subject.innerHTML = `<span class="num">${b.n}.</span> ${name}`;
+      el.range.textContent = `${fmtHM(b.s)} – ${fmtHM(b.e)}`;
+      el.barFill.className = "bar-fill lesson"; el.barFill.style.width = st.progress.toFixed(2) + "%";
+      el.tMin.textContent = pad2(Math.floor(st.remain/60)); el.tSec.textContent = pad2(Math.floor(st.remain%60));
+      el.next.innerHTML = next ? `Далее: <b>${lessons[next.n] || ("Урок "+next.n)}</b> в ${fmtHM(next.s)} <span class="pill">через ${Math.max(0, Math.ceil((next.s - (st.nowMins + now.getUTCSeconds()/60))))} мин</span>` : `Последний урок`;
+
+      const key = `L|${st.dayNum}|${b.n}`;
+      if (lastEventKey !== key){ lastEventKey = key; store.set("lastEventKey", key); notify(`🔔 Начался ${b.n}-й урок`, name, "lesson-"+key); buzz(); playChime("lesson"); }
+    } 
+    else if (cur && cur.type === "break"){
+      const from = cur.from, to = cur.to, dur = to.s - from.e;
+      document.body.classList.add("is-break");
+      el.status.className = "status break";
+      el.status.innerHTML = `<span class="pulse"></span>Перемена (${dur} мин)`;
+      el.subject.classList.add("break"); el.subject.textContent = "Перемена";
+      el.range.textContent = `${fmtHM(from.e)} – ${fmtHM(to.s)}`;
+      el.barFill.className = "bar-fill break"; el.barFill.style.width = st.progress.toFixed(2) + "%";
+      el.tMin.textContent = pad2(Math.floor(st.remain/60)); el.tSec.textContent = pad2(Math.floor(st.remain%60));
+      el.next.innerHTML = `Далее: <b>${lessons[to.n] || ("Урок "+to.n)}</b> в ${fmtHM(to.s)}`;
+
+      const key = `B|${st.dayNum}|${from.n}|${to.n}`;
+      if (lastEventKey !== key){ lastEventKey = key; store.set("lastEventKey", key); notify("🔔 Перемена", `Отдых ${dur} мин.`, "break-"+key); buzz(); playChime("break"); }
+    } 
+    else {
+      const first = bells.at(0), last = bells.at(-1);
+      if (first && st.nowMins < first.s){
+        document.body.classList.add("is-idle");
+        el.timerDisplay.classList.add("idle");
+        el.status.className = "status idle"; el.status.textContent = "Уроки ещё не начались";
+        el.subject.textContent = "Скоро начнётся";
+        el.range.textContent = ""; el.barFill.className = "bar-fill lesson"; el.barFill.style.width = "0%";
+        const totalSec = (first.s - st.nowMins)*60 - now.getUTCSeconds();
+        el.tMin.textContent = pad2(Math.floor(Math.max(0,totalSec)/60)); el.tSec.textContent = pad2(Math.floor(Math.max(0,totalSec)%60));
+        el.next.innerHTML = `Первый урок: <b>${lessons[first.n] || ("Урок "+first.n)}</b> в ${fmtHM(first.s)}`;
+        lastEventKey = ""; store.set("lastEventKey","");
+      } else if (last && st.nowMins >= last.e){
+        document.body.classList.add("is-idle");
+        el.status.className = "status idle"; el.status.textContent = "Уроки закончились";
+        el.subject.textContent = "Хорошего вечера!";
+        el.range.textContent = ""; el.barFill.className = "bar-fill none"; el.barFill.style.width = "0%";
+        el.timerDisplay.style.display = "none"; el.next.textContent = "Завтра новый день";
+        lastEventKey = ""; store.set("lastEventKey","");
+      }
+    }
+  }
+
+  let selectedTab = null;
+  function currentDay(){ const d = dowShifted(nowShifted()); return (d>=1 && d<=5) ? d : null; }
+
+  function buildTabs(){
+    el.tabs.innerHTML = ""; const today = currentDay(); const st = computePhase(nowShifted()); const hasNowDay = st.cur ? st.dayNum : null;
+    for (const d of [1,2,3,4,5]){
+      const tab = document.createElement("button"); tab.type = "button";
+      tab.className = "tab" + (d === selectedTab ? " active" : "") + (d === hasNowDay ? " has-now" : "");
+      tab.innerHTML = SHORT[d] + (d === today ? '<span class="dot"></span>' : "");
+      tab.addEventListener("click", () => { selectedTab = d; buildTabs(); renderList(true); });
+      let pressTimer = null;
+      tab.addEventListener("pointerdown", () => { pressTimer = setTimeout(showBellsModal, 550); });
+      ["pointerup","pointercancel","pointerleave"].forEach(ev => tab.addEventListener(ev, () => clearTimeout(pressTimer)));
+      el.tabs.appendChild(tab);
+    }
+  }
+
+  let lastRenderedDay = null;
+  function renderList(force = false){
+    const d = selectedTab || currentDay() || 1;
+    const lessons = LESSONS[d] || {}, bells = bellsFor(d);
+    
+    if (!force && lastRenderedDay === d && el.list.children.length > 0) {
+      updateActiveListState(d); return;
+    }
+    lastRenderedDay = d;
+
+    el.list.innerHTML = "";
+    if (!bells.length) return (el.list.innerHTML = '<div class="empty">🏖️ Нет уроков</div>');
+    
+    const sorted = bells.slice().sort((a,b) => a.n - b.n);
+    for (const b of sorted){
+      const name = lessons[b.n]; if (b.n !== 0 && !name) continue;
+      const item = document.createElement("div"); item.className = "item" + (b.n === 0 ? " zero" : "");
+      item.dataset.n = b.n;
+      item.innerHTML = `<div class="n">${b.n}</div><div class="body"><div class="name">${name || "—"}</div><div class="time">${fmtHM(b.s)} – ${fmtHM(b.e)}</div></div>`;
+      el.list.appendChild(item);
+    }
+    updateActiveListState(d);
+  }
+
+  function updateActiveListState(d){
+    const now = nowShifted(), st = computePhase(now);
+    const items = el.list.querySelectorAll(".item");
+    items.forEach(item => {
+      const n = parseInt(item.dataset.n, 10);
+      const b = bellsFor(d).find(x => x.n === n);
+      if (!b) return;
+      
+      const isNow = st.cur && st.cur.type === "lesson" && st.cur.b.n === n && d === st.dayNum;
+      const isPast = d === st.dayNum && st.nowMins >= b.e;
+      
+      item.classList.toggle("now", isNow);
+      item.classList.toggle("past", isPast && !isNow);
+    });
+  }
+
+  function showBellsModal(){
+    const d = currentDay() || 1, bells = bellsFor(d);
+    el.modalTitle.textContent = "Расписание звонков • " + SHORT[d];
+    el.modalBody.innerHTML = bells.map(b => `<div class="item" style="margin-bottom:8px"><div class="n">${b.n}</div><div class="body"><div class="name">${fmtHM(b.s)} – ${fmtHM(b.e)}</div><div class="time">${b.e-b.s} мин</div></div></div>`).join("");
+    el.modalBackdrop.classList.add("show");
+  }
+  function hideBellsModal(){ el.modalBackdrop.classList.remove("show"); }
+  el.modalBackdrop.addEventListener("click", (e) => { if (e.target === el.modalBackdrop) hideBellsModal(); });
+  el.modalClose.addEventListener("click", hideBellsModal);
+
+  function updateUI(){
+    if (!("Notification" in window)) { el.notifyBtn.className = "btn off"; el.notifyBtn.textContent = "🔕 Уведомления не поддерживаются"; return; }
+    const perm = Notification.permission;
+    if (perm === "granted"){ el.notifyBtn.className = "btn primary"; el.notifyBtn.textContent = "✅ Уведомления включены"; el.notifyHint.textContent = "Звонки приходят в шторку"; }
+    else if (perm === "denied"){ el.notifyBtn.className = "btn off"; el.notifyBtn.textContent = "🔕 Уведомления запрещены"; }
+    else { el.notifyBtn.className = "btn"; el.notifyBtn.textContent = "🔔 Включить уведомления"; }
+    el.soundBtn.textContent = soundOn ? "🔊 Звук: вкл" : "🔇 Звук: выкл";
+    el.soundBtn.className = "btn" + (soundOn ? " primary" : "");
+  }
+
+  el.notifyBtn.addEventListener("click", () => {
+    initAudio();
+    if (Notification.permission === "default"){
+      Notification.requestPermission().then(p => { if (p === "granted"){ soundOn = true; store.set("soundOn", true); playChime("lesson"); toast("Уведомления включены"); } updateUI(); });
+    } else if (Notification.permission === "granted"){
+      soundOn = !soundOn; store.set("soundOn", soundOn); if (soundOn) playChime("lesson"); updateUI();
+    }
+  });
+
+  el.soundBtn.addEventListener("click", () => { soundOn = !soundOn; store.set("soundOn", soundOn); if (soundOn){ initAudio(); playChime("lesson"); } updateUI(); });
+
+  let deferredPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredPrompt = e; el.installBtn.hidden = false; });
+  el.installBtn.addEventListener("click", async () => {
+    if (!deferredPrompt) return; deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; el.installBtn.hidden = true;
+  });
+
+  if ("serviceWorker" in navigator){
+    window.addEventListener("load", async () => {
+      try{
+        const reg = await navigator.serviceWorker.register("./sw.js");
+        reg.addEventListener("updatefound", () => {
+          const nw = reg.installing; if (!nw) return;
+          nw.addEventListener("statechange", () => {
+            if (nw.state === "installed" && navigator.serviceWorker.controller) toast("Доступно обновление", { actionLabel: "Обновить", duration: 12000, onAction: () => nw.postMessage("SKIP_WAITING") });
+          });
+        });
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener("controllerchange", () => { if (refreshing) return; refreshing = true; location.reload(); });
+      }catch(_){}
+    });
+  }
+
+  (function swipe(){
+    let sx=0, sy=0, tracking=false;
+    document.addEventListener("touchstart", (e) => { if (e.touches.length !== 1) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true; }, { passive:true });
+    document.addEventListener("touchend", (e) => {
+      if (!tracking) return; tracking = false;
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
+      const cur = selectedTab || currentDay() || 1; const next = dx < 0 ? Math.min(5, cur+1) : Math.max(1, cur-1);
+      if (next !== cur){ selectedTab = next; buildTabs(); renderList(true); }
+    }, { passive:true });
+  })();
+
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+
+  let lastDay = null;
+  function tick(){
+    const now = nowShifted(); renderMain(now);
+    const dn = dowShifted(now);
+    if (dn >= 1 && dn <= 5 && (selectedTab === null || selectedTab > 5)){ selectedTab = dn; buildTabs(); }
+    if (lastDay !== dn){ lastDay = dn; buildTabs(); renderList(true); }
+    updateActiveListState(selectedTab || currentDay() || 1);
+  }
+
+  selectedTab = currentDay();
+  buildTabs(); renderList(true); updateUI();
+  tick();
+  setTimeout(() => { tick(); setInterval(tick, 1000); }, 1000 - (Date.now() % 1000));
+})();
+</script>
+</body>
+</html>
