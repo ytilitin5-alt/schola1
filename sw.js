@@ -1,4 +1,4 @@
-const VERSION = 'v7.0.0';
+const VERSION = 'v9.0.0';
 const CACHE_APP = `schedule-7v-app-${VERSION}`;
 const CACHE_RUNTIME = `schedule-7v-rt-${VERSION}`;
 const APP_ASSETS = ['./', './index.html', './manifest.json'];
@@ -28,7 +28,15 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+
+  // ЖЕСТКАЯ БЛОКИРОВКА: пропускаем только запросы к нашему домену
+  if (url.origin !== self.location.origin) {
+    // Если пытаемся пойти во внешний интернет — просто отдаем пустой ответ (или ошибку)
+    if (req.mode === 'navigate') {
+       event.respondWith(new Response('Нет доступа к интернету', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' }}));
+    }
+    return; 
+  }
 
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
