@@ -1,4 +1,4 @@
-const VERSION = 'v3.1.0';
+const VERSION = 'v3.2.0';
 const CACHE_APP = `schedule-7v-app-${VERSION}`;
 const CACHE_RUNTIME = `schedule-7v-rt-${VERSION}`;
 const APP_ASSETS = ['./', './index.html', './manifest.json'];
